@@ -1,0 +1,183 @@
+<div style="display:flex; flex-direction:column; align-items:center; gap:14px; padding:1rem 0; max-width:480px; margin:0 auto;">
+  <h2 class="sr-only">슈의 라면가게 운영 게임입니다. 손님의 주문에 맞춰 육수와 토핑을 골라 라면을 만들어 서빙하세요.</h2>
+
+  <div style="display:flex; justify-content:space-between; width:100%; font-size:14px; color:var(--text-secondary);">
+    <span>점수: <span id="score" style="color:var(--text-primary); font-weight:500;">0</span></span>
+    <span>손님: <span id="served" style="color:var(--text-primary); font-weight:500;">0</span></span>
+    <span>목숨: <span id="lives" style="color:var(--text-primary); font-weight:500;">3</span></span>
+  </div>
+
+  <div style="width:100%; height:6px; background:var(--surface-1); border-radius:4px; overflow:hidden;">
+    <div id="patienceBar" style="height:100%; width:100%; background:#1D9E75; transition:width 0.1s linear;"></div>
+  </div>
+
+  <div style="width:100%; background:var(--surface-1); border-radius:12px; padding:1rem 1.25rem; text-align:center;">
+    <p style="font-size:13px; color:var(--text-secondary); margin:0 0 6px;">손님 주문</p>
+    <p id="orderText" style="font-size:16px; font-weight:500; margin:0;">시작 버튼을 눌러주세요</p>
+  </div>
+
+  <div style="width:100%;">
+    <p style="font-size:13px; color:var(--text-secondary); margin:0 0 6px;">육수 선택</p>
+    <div id="brothRow" style="display:flex; gap:8px;">
+      <button data-broth="된장" style="flex:1;">된장</button>
+      <button data-broth="간장" style="flex:1;">간장</button>
+      <button data-broth="매운맛" style="flex:1;">매운맛</button>
+    </div>
+  </div>
+
+  <div style="width:100%;">
+    <p style="font-size:13px; color:var(--text-secondary); margin:0 0 6px;">토핑 선택 (여러 개 가능)</p>
+    <div id="toppingRow" style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button data-topping="계란" style="flex:1; min-width:70px;">계란</button>
+      <button data-topping="파" style="flex:1; min-width:70px;">파</button>
+      <button data-topping="차슈" style="flex:1; min-width:70px;">차슈</button>
+      <button data-topping="옥수수" style="flex:1; min-width:70px;">옥수수</button>
+    </div>
+  </div>
+
+  <div style="width:100%; background:var(--surface-1); border-radius:12px; padding:0.75rem 1rem;">
+    <p style="font-size:13px; color:var(--text-secondary); margin:0 0 4px;">내가 만든 라면</p>
+    <p id="bowlText" style="font-size:14px; margin:0;">-</p>
+  </div>
+
+  <div style="display:flex; gap:8px;">
+    <button id="startBtn">시작</button>
+    <button id="serveBtn" disabled>서빙하기</button>
+  </div>
+
+  <span id="msg" style="font-size:13px; color:var(--text-secondary);">손님이 원하는 육수와 토핑을 정확히 맞춰보세요</span>
+</div>
+
+<script>
+(function(){
+  const scoreEl = document.getElementById('score');
+  const servedEl = document.getElementById('served');
+  const livesEl = document.getElementById('lives');
+  const patienceBar = document.getElementById('patienceBar');
+  const orderText = document.getElementById('orderText');
+  const bowlText = document.getElementById('bowlText');
+  const msgEl = document.getElementById('msg');
+  const startBtn = document.getElementById('startBtn');
+  const serveBtn = document.getElementById('serveBtn');
+  const brothBtns = Array.from(document.querySelectorAll('#brothRow button'));
+  const toppingBtns = Array.from(document.querySelectorAll('#toppingRow button'));
+
+  const broths = ['된장','간장','매운맛'];
+  const toppings = ['계란','파','차슈','옥수수'];
+
+  let score = 0, served = 0, lives = 3, running = false;
+  let currentOrder = null;
+  let chosenBroth = null;
+  let chosenToppings = new Set();
+  let patience = 100;
+  let patienceTimer = null;
+
+  function updateBowlText(){
+    const t = Array.from(chosenToppings);
+    bowlText.textContent = (chosenBroth || '육수 없음') + (t.length ? ' + ' + t.join(', ') : '');
+  }
+
+  function randomOrder(){
+    const broth = broths[Math.floor(Math.random()*broths.length)];
+    const numT = 1 + Math.floor(Math.random()*2);
+    const shuffled = [...toppings].sort(() => Math.random()-0.5);
+    const orderToppings = shuffled.slice(0, numT);
+    return { broth, toppings: orderToppings };
+  }
+
+  function orderLabel(order){
+    return order.broth + ' 라면 + ' + order.toppings.join(', ');
+  }
+
+  function newOrder(){
+    currentOrder = randomOrder();
+    orderText.textContent = orderLabel(currentOrder);
+    chosenBroth = null;
+    chosenToppings = new Set();
+    updateBowlText();
+    patience = 100;
+    patienceBar.style.width = '100%';
+    patienceBar.style.background = '#1D9E75';
+  }
+
+  function tickPatience(){
+    if (!running) return;
+    patience -= 1.2;
+    if (patience < 0) patience = 0;
+    patienceBar.style.width = patience + '%';
+    patienceBar.style.background = patience > 50 ? '#1D9E75' : (patience > 20 ? '#BA7517' : '#E24B4A');
+    if (patience <= 0){
+      loseLife('손님이 기다리다 지쳐 가버렸어요.');
+    }
+  }
+
+  function loseLife(reason){
+    lives--;
+    livesEl.textContent = lives;
+    msgEl.textContent = reason;
+    if (lives <= 0){
+      endGame();
+    } else {
+      newOrder();
+    }
+  }
+
+  function endGame(){
+    running = false;
+    clearInterval(patienceTimer);
+    msgEl.textContent = '영업 종료! 최종 점수: ' + score + ' (서빙한 손님: ' + served + '명)';
+    orderText.textContent = '게임 종료';
+    serveBtn.disabled = true;
+    startBtn.textContent = '다시 시작';
+  }
+
+  brothBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!running) return;
+      chosenBroth = btn.getAttribute('data-broth');
+      updateBowlText();
+    });
+  });
+
+  toppingBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!running) return;
+      const t = btn.getAttribute('data-topping');
+      if (chosenToppings.has(t)) chosenToppings.delete(t);
+      else chosenToppings.add(t);
+      updateBowlText();
+    });
+  });
+
+  serveBtn.addEventListener('click', () => {
+    if (!running || !currentOrder) return;
+    const brothOk = chosenBroth === currentOrder.broth;
+    const orderSet = new Set(currentOrder.toppings);
+    const toppingsOk = orderSet.size === chosenToppings.size && [...orderSet].every(t => chosenToppings.has(t));
+
+    if (brothOk && toppingsOk){
+      score += 10 + Math.round(patience/10);
+      served++;
+      scoreEl.textContent = score;
+      servedEl.textContent = served;
+      msgEl.textContent = '손님이 만족했어요! +' + (10 + Math.round(patience/10)) + '점';
+      newOrder();
+    } else {
+      loseLife('주문과 다른 라면이었어요.');
+    }
+  });
+
+  startBtn.addEventListener('click', () => {
+    score = 0; served = 0; lives = 3;
+    scoreEl.textContent = score;
+    servedEl.textContent = served;
+    livesEl.textContent = lives;
+    running = true;
+    serveBtn.disabled = false;
+    startBtn.textContent = '다시 시작';
+    newOrder();
+    clearInterval(patienceTimer);
+    patienceTimer = setInterval(tickPatience, 150);
+  });
+})();
+</script>
